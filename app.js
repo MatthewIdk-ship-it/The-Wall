@@ -1,11 +1,11 @@
 const translations = {
   ro: {
-    languageName: "Română", navHome: "Acasă", navExplore: "Explorează", navNotifications: "Notificări", navSaved: "Salvate", writePost: "Scrie o postare", settings: "Setări", quietCorner: "Colțul tău liniștit de pe internet.",
+    languageName: "Română", navHome: "Acasă", navExplore: "Explorează", navNotifications: "Notificări", navSaved: "Salvate", messagesTitle: "Mesaje", writePost: "Scrie o postare", settings: "Setări", quietCorner: "Colțul tău liniștit de pe internet.",
     mondayNote: "LUNI, 19 OCTOMBRIE", goodMorning: "Bună dimineața <span>☀️</span>", searchPlaceholder: "Caută pe The Wall...", littleMoments: "MOMENTE MICI", stories: "Poveștile tale", seeAll: "Vezi toate", yourStory: "Povestea ta", yourCircle: "CERCUL TĂU", latest: "Cele mai noi", forYou: "Pentru tine", composerPrompt: "Ce ai vrea să împărtășești?", makeItMeaningful: "Fă-l să conteze.", post: "Postează", nothingHere: "N-am găsit nimic aici.", tryAnotherSearch: "Încearcă un alt cuvânt sau explorează postările noi.", clearSearch: "Șterge căutarea", youreAllCaughtUp: "Ai ajuns la zi", logIn: "Conectare", aLittleReminder: "UN MIC REMINDER", welcomeHeadline: "Nu trebuie<br/>să ai totul<br/><em>rezolvat.</em>", welcomeCopy: "E suficient să fii aici, exact așa cum ești.", happening: "SE ÎNTÂMPLĂ", trending: "În conversație", postsToday: "1.2k postări azi", peopleTalking: "Oameni vorbesc despre asta", postsToday2: "846 postări azi", seeWhatsNew: "Vezi ce mai e nou", goodPeople: "OAMENI FAINI", suggested: "Poate îi cunoști", mutualFriends: "4 prieteni în comun", mutualFriends2: "Lucrează în design", mutualFriends3: "Iubește fotografia", about: "Despre", guidelines: "Reguli", privacy: "Confidențialitate", profile: "Profil",
     likedBy: "apreciere", likes: "aprecieri", comments: "comentarii", comment: "Comentează...", commentButton: "Trimite", share: "Distribuie", like: "Apreciază", unlike: "Retrage aprecierea", saved: "Postare salvată.", removedSaved: "Postare eliminată din salvate.", copied: "Link copiat.", follow: "Urmărește", following: "Urmărești", themeTitle: "Personalizează-ți spațiul", themeDescription: "Alege cum arată The Wall pentru tine.", appearance: "ASPECT", themeLight: "Luminos", themeLightCopy: "Curat și aerisit.", themeDark: "Întunecat", themeDarkCopy: "Confortabil pentru ochi.", themeSystem: "Sistem", themeSystemCopy: "Urmează setarea dispozitivului.", accentTitle: "CULOARE DE ACCENT", languagesTitle: "Alege limba", loginTitle: "Bine ai revenit.", loginCopy: "Conectează-te la oamenii și ideile tale.", email: "Adresă de e-mail", password: "Parolă", continue: "Continuă", noAccount: "Ești nou pe The Wall?", createAccount: "Creează un cont", haveAccount: "Ai deja un cont?", logInLink: "Conectează-te", demoWarning: "Aceasta este o demonstrație locală. Formularul nu trimite date și nu creează un cont securizat.", signupTitle: "Un loc al tău.", signupCopy: "Începe cu numele tău și intră în conversație.", fullName: "Numele tău", passwordHint: "Cel puțin 8 caractere", postModalTitle: "Ce ai în minte?", postModalCopy: "Ideile bune încep cu un simplu „hei”.", postPlaceholder: "Scrie ceva ce merită împărtășit...", publish: "Publică postarea", loggedIn: "Te-ai conectat în modul demo.", loggedOut: "Ai fost deconectat.", posted: "Postarea ta e acum pe perete.", emptyPost: "Scrie câteva cuvinte înainte să publici.", accountCreated: "Bine ai venit pe The Wall!", storyComing: "Poveștile vor fi disponibile în curând.", searchLabel: "Caută postări", commentAdded: "Comentariul tău a fost adăugat.", likedToast: "Ai apreciat postarea.", notificationsTitle: "Ești la curent.", notificationsCopy: "Aici vor apărea reacțiile, comentariile și noutățile din cercul tău.", exploreTitle: "Idei proaspete.", exploreCopy: "Explorează conversațiile noi și găsește oameni pe aceeași lungime de undă.", savedTitle: "Lucrurile tale salvate.", savedCopy: "Păstrează aproape ideile la care vrei să revii.", themeChanged: "Aspectul a fost actualizat.", languageChanged: "Limba a fost schimbată în română.", sortToggle: "Cele mai noi", madeWithCare: "Făcut cu grijă, pentru conversații mai bune."
   },
   en: {
-    languageName: "English", navHome: "Home", navExplore: "Explore", navNotifications: "Notifications", navSaved: "Saved", writePost: "Write a post", settings: "Settings", quietCorner: "Your quiet corner of the internet.",
+    languageName: "English", navHome: "Home", navExplore: "Explore", navNotifications: "Notifications", navSaved: "Saved", messagesTitle: "Messages", writePost: "Write a post", settings: "Settings", quietCorner: "Your quiet corner of the internet.",
     mondayNote: "MONDAY, OCTOBER 19", goodMorning: "Good morning <span>☀️</span>", searchPlaceholder: "Search The Wall...", littleMoments: "LITTLE MOMENTS", stories: "Your stories", seeAll: "See all", yourStory: "Your story", yourCircle: "YOUR CIRCLE", latest: "Latest", forYou: "For you", composerPrompt: "What would you like to share?", makeItMeaningful: "Make it meaningful.", post: "Post", nothingHere: "Nothing found here.", tryAnotherSearch: "Try another word or explore the latest posts.", clearSearch: "Clear search", youreAllCaughtUp: "You're all caught up", logIn: "Log in", aLittleReminder: "A LITTLE REMINDER", welcomeHeadline: "You don't need<br/>to have it all<br/><em>figured out.</em>", welcomeCopy: "It's enough to be here, exactly as you are.", happening: "HAPPENING", trending: "In conversation", postsToday: "1.2k posts today", peopleTalking: "People are talking about this", postsToday2: "846 posts today", seeWhatsNew: "See what's new", goodPeople: "GOOD PEOPLE", suggested: "People you may know", mutualFriends: "4 mutual friends", mutualFriends2: "Works in design", mutualFriends3: "Loves photography", about: "About", guidelines: "Guidelines", privacy: "Privacy", profile: "Profile",
     likedBy: "like", likes: "likes", comments: "comments", comment: "Write a comment...", commentButton: "Send", share: "Share", like: "Like", unlike: "Unlike", saved: "Post saved.", removedSaved: "Post removed from saved.", copied: "Link copied.", follow: "Follow", following: "Following", themeTitle: "Make this space yours", themeDescription: "Choose how The Wall looks to you.", appearance: "APPEARANCE", themeLight: "Light", themeLightCopy: "Clean and airy.", themeDark: "Dark", themeDarkCopy: "Easy on the eyes.", themeSystem: "System", themeSystemCopy: "Follows your device setting.", accentTitle: "ACCENT COLOR", languagesTitle: "Choose language", loginTitle: "Welcome back.", loginCopy: "Reconnect with your people and ideas.", email: "Email address", password: "Password", continue: "Continue", noAccount: "New to The Wall?", createAccount: "Create an account", haveAccount: "Already have an account?", logInLink: "Log in", demoWarning: "This is a local demo. The form does not send data or create a secure account.", signupTitle: "A place of your own.", signupCopy: "Start with your name and join the conversation.", fullName: "Your name", passwordHint: "At least 8 characters", postModalTitle: "What's on your mind?", postModalCopy: "Good ideas start with a simple hello.", postPlaceholder: "Write something worth sharing...", publish: "Publish post", loggedIn: "You're signed in to demo mode.", loggedOut: "You've been signed out.", posted: "Your post is now on the wall.", emptyPost: "Write a few words before publishing.", accountCreated: "Welcome to The Wall!", storyComing: "Stories are coming soon.", searchLabel: "Search posts", commentAdded: "Your comment was added.", likedToast: "You liked this post.", notificationsTitle: "You're all caught up.", notificationsCopy: "Reactions, comments, and updates from your circle will show up here.", exploreTitle: "Fresh ideas.", exploreCopy: "Explore new conversations and meet like-minded people.", savedTitle: "Your saved things.", savedCopy: "Keep the ideas you want to revisit close by.", themeChanged: "Appearance updated.", languageChanged: "Language changed to English.", sortToggle: "Latest", madeWithCare: "Made with care, for better conversations."
   },
@@ -439,6 +439,7 @@ function applyLanguage() {
   renderPosts();
   renderStories();
   updateViewTitle();
+  window.dispatchEvent(new Event("thewall-languagechange"));
 }
 
 function updateIdentityUI() {
@@ -844,12 +845,17 @@ function updateViewTitle() {
   if (activeView === "saved") title.textContent = t("savedTitle");
   if (activeView === "notifications") title.textContent = t("notificationsTitle");
   if (activeView === "videos") title.textContent = t("videosTitle");
+  if (activeView === "messages") title.textContent = t("messagesTitle");
   document.getElementById("page-title").innerHTML = activeView === "home" ? t("goodMorning") : escapeHtml(title.textContent);
   const feedFilter = document.getElementById("feed-filter");
   feedFilter.classList.toggle("hidden", !["home", "following"].includes(activeView));
   feedFilter.querySelector("[data-i18n]").textContent = t(activeView === "following" ? "forYou" : "followingTitle");
   feedFilter.setAttribute("aria-label", t(activeView === "following" ? "forYou" : "followingTitle"));
   document.getElementById("video-filters").classList.toggle("hidden", activeView !== "videos");
+  document.getElementById("stories-section").classList.toggle("hidden", activeView === "messages");
+  document.querySelector(".feed-section").classList.toggle("hidden", activeView === "messages");
+  document.getElementById("messages-view").classList.toggle("hidden", activeView !== "messages");
+  document.querySelector(".search-box").classList.toggle("hidden", activeView === "messages");
   document.querySelectorAll("[data-video-filter]").forEach((button) => {
     const selected = button.dataset.videoFilter === videoFilter;
     button.classList.toggle("is-selected", selected);
@@ -1037,6 +1043,7 @@ async function handleAuthSession(session, eventName) {
     currentProfile = null;
     state.name = defaults.name;
     state.handle = defaults.handle;
+    if (window.wallMessaging) await window.wallMessaging.onWallSignOut();
     updateIdentityUI();
     followedIds = new Set();
     followerIds = new Set();
@@ -1051,6 +1058,7 @@ async function handleAuthSession(session, eventName) {
     notificationChannelCleanup = null;
   }
   await refreshBackendData();
+  if (activeView === "messages") void window.wallMessaging?.open();
   if (currentUser && !notificationChannelCleanup) {
     notificationChannelCleanup = window.wallBackend.subscribeNotifications(currentUser.id, () => {
       void refreshBackendData();
@@ -2144,6 +2152,8 @@ document.addEventListener("click", async (event) => {
     activeView = viewButton.dataset.view;
     renderNav();
     updateViewTitle();
+    if (activeView === "messages") void window.wallMessaging?.open();
+    else window.wallMessaging?.close();
     return;
   }
   const removeFriendButton = event.target.closest("[data-remove-friend]");

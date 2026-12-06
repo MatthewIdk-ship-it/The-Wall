@@ -405,6 +405,141 @@
       if (error) throw error;
       return data.map((row) => row.followed);
     },
+    async getChatContacts({ matrixMode = false } = {}) {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) return [];
+      const { data: follows, error: followsError } = await api.from("follows")
+        .select("followed:profiles!follows_followed_id_fkey(id, display_name, handle, avatar_url)")
+        .eq("follower_id", authData.user.id);
+      if (followsError) throw followsError;
+      const { data: conversations, error: conversationsError } = await api.from("direct_conversations")
+        .select("id, user_a, user_b, matrix_room_id, created_at, user_a_profile:profiles!direct_conversations_user_a_fkey(id, display_name, handle, avatar_url), user_b_profile:profiles!direct_conversations_user_b_fkey(id, display_name, handle, avatar_url)")
+        .order("created_at", { ascending: false });
+      if (conversationsError) throw conversationsError;
+
+      const contacts = new Map();
+      for (const row of follows) {
+        contacts.set(row.followed.id, { ...row.followed, isFollowing: true });
+      }
+      for (const conversation of conversations) {
+        const otherUserId = conversation.user_a === authData.user.id ? conversation.user_b : conversation.user_a;
+        const profile = conversation.user_a === authData.user.id
+          ? conversation.user_b_profile
+          : conversation.user_a_profile;
+        const existing = contacts.get(otherUserId);
+        contacts.set(otherUserId, {
+          ...(existing || profile),
+          isFollowing: Boolean(existing),
+          conversationId: conversation.id,
+          matrixRoomId: conversation.matrix_room_id
+        });
+      }
+
+      const results = [...contacts.values()];
+      if (!matrixMode || !results.length) return results;
+      const { data: identities, error: identitiesError } = await api.from("matrix_identities")
+        .select("user_id, matrix_user_id")
+        .in("user_id", results.map((profile) => profile.id));
+      if (identitiesError) throw identitiesError;
+      const matrixIds = new Map(identities.map((identity) => [identity.user_id, identity.matrix_user_id]));
+      return results.map((profile) => ({ ...profile, matrixUserId: matrixIds.get(profile.id) || null }));
+    },
+    async getOwnMatrixIdentity() {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) return null;
+      const { data, error } = await api.from("matrix_identities")
+        .select("matrix_user_id")
+        .eq("user_id", authData.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data?.matrix_user_id || null;
+    },
+    async saveMatrixIdentity(matrixUserId) {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Conectează-te la The Wall înainte de a lega contul Matrix.");
+      if (!/^@[^:\s]+:[^\s]+$/.test(matrixUserId)) throw new Error("Introdu un ID Matrix valid, de exemplu @nume:matrix.org.");
+      const { error } = await api.from("matrix_identities").upsert({
+        user_id: authData.user.id,
+        matrix_user_id: matrixUserId,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (error) throw error;
+    },
+    async removeMatrixIdentity() {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Conectează-te la The Wall înainte de a deconecta Matrix.");
+      const { error } = await api.from("matrix_identities").delete().eq("user_id", authData.user.id);
+      if (error) throw error;
+    },
+    async getDirectConversations() {
+      const { data, error } = await requireClient().from("direct_conversations")
+        .select("id, user_a, user_b, matrix_room_id, created_at, user_a_profile:profiles!direct_conversations_user_a_fkey(id, display_name, handle, avatar_url), user_b_profile:profiles!direct_conversations_user_b_fkey(id, display_name, handle, avatar_url)")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    async getOrCreateDirectConversation(recipientId) {
+      const { data, error } = await requireClient().rpc("get_or_create_direct_conversation", { recipient_id: recipientId });
+      if (error) throw error;
+      return data;
+    },
+    async getDirectMessages(conversationId) {
+      const { data, error } = await requireClient().from("direct_messages")
+        .select("id, conversation_id, sender_id, body, created_at")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return data.reverse();
+    },
+    async sendDirectMessage(conversationId, body) {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Conectează-te pentru a trimite mesaje.");
+      const message = body.trim();
+      if (!message || message.length > 4000) throw new Error("Mesajele trebuie să aibă între 1 și 4000 de caractere.");
+      const { error } = await api.from("direct_messages").insert({
+        conversation_id: conversationId,
+        sender_id: authData.user.id,
+        body: message
+      });
+      if (error) throw error;
+    },
+    async setDirectConversationMatrixRoom(conversationId, roomId) {
+      const { error } = await requireClient().rpc("set_direct_conversation_matrix_room", {
+        conversation_id: conversationId,
+        room_id: roomId
+      });
+      if (error) throw error;
+    },
+    subscribeDirectMessages(conversationId, callback) {
+      const api = requireClient();
+      const channel = api.channel(`direct-messages:${conversationId}`).on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}`
+      }, callback).subscribe();
+      return () => api.removeChannel(channel);
+    },
+    subscribeDirectConversations(userId, callback) {
+      const api = requireClient();
+      const channel = api.channel(`direct-conversations:${userId}`)
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "direct_conversations", filter: `user_a=eq.${userId}`
+        }, callback)
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "direct_conversations", filter: `user_b=eq.${userId}`
+        }, callback)
+        .subscribe();
+      return () => api.removeChannel(channel);
+    },
     async searchProfiles(value) {
       const { data, error } = await requireClient().from("profiles").select("id, display_name, handle, avatar_url").ilike("handle", `%${value.replace(/^@/, "")}%`).limit(10);
       if (error) throw error;

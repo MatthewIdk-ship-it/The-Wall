@@ -15,11 +15,13 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=20261206-01" />
+    <link rel="stylesheet" href="styles.css?v=20261207-02" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js" defer></script>
     <script src="backend.js" defer></script>
-    <script src="app.js?v=20261206-01" defer></script>
+    <script type="module" src="matrix-client.bundle.js"></script>
+    <script src="messages.js" defer></script>
+    <script src="app.js?v=20261207-02" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -39,6 +41,7 @@
           <button class="nav-item is-active" data-view="home"><svg class="icon"><use href="icons.svg#i-grid"/></svg><span data-i18n="navHome">Acasă</span></button>
           <button class="nav-item" data-view="explore"><svg class="icon"><use href="icons.svg#i-compass"/></svg><span data-i18n="navExplore">Explorează</span></button>
           <button class="nav-item" data-view="friends"><svg class="icon"><use href="icons.svg#i-users"/></svg><span data-i18n="navFriends">Prieteni</span></button>
+          <button class="nav-item" data-view="messages"><svg class="icon"><use href="icons.svg#i-message"/></svg><span data-i18n="messagesTitle">Mesaje</span></button>
           <button class="nav-item" data-view="notifications"><svg class="icon"><use href="icons.svg#i-bell"/></svg><span data-i18n="navNotifications">Notificări</span><span class="nav-badge hidden"></span></button>
           <button class="nav-item" data-view="saved"><svg class="icon"><use href="icons.svg#i-bookmark"/></svg><span data-i18n="navSaved">Salvate</span></button>
         </nav>
@@ -57,7 +60,7 @@
           <label class="search-box"><svg class="icon"><use href="icons.svg#i-search"/></svg><input id="search-input" type="search" placeholder="Caută pe The Wall..." aria-label="Search"/></label>
         </header>
 
-        <section class="stories-section">
+        <section class="stories-section" id="stories-section">
           <div class="section-title"><div><span class="eyebrow" data-i18n="littleMoments">MOMENTE MICI</span><h2 data-i18n="stories">Poveștile tale</h2></div><div class="stories-actions"><button class="stories-filter" id="stories-friends-filter" type="button" aria-pressed="false"><svg class="icon"><use href="icons.svg#i-users"/></svg><span data-i18n="storiesFromFriends">Prieteni</span></button><button class="stories-filter" data-view="videos" type="button"><svg class="icon"><use href="icons.svg#i-video"/></svg><span data-i18n="videosTitle">Videos &amp; Shorts</span></button><button class="text-button" id="see-all-stories"><span data-i18n="seeAll">Vezi toate</span><svg class="icon"><use href="icons.svg#i-arrow"/></svg></button></div></div>
           <div class="stories" id="stories-list"></div>
         </section>
@@ -98,6 +101,50 @@
           <div class="empty-state hidden" id="empty-state"><span class="empty-icon"><svg class="icon"><use href="icons.svg#i-search"/></svg></span><h3 data-i18n="nothingHere">N-am găsit nimic aici.</h3><p data-i18n="tryAnotherSearch">Încearcă un alt cuvânt sau explorează postările noi.</p><button class="button button-dark button-small" id="clear-search" data-i18n="clearSearch">Șterge căutarea</button></div>
           <button class="load-more" id="load-more" data-i18n="youreAllCaughtUp">Ai ajuns la zi</button>
         </section>
+        <section class="messages-view hidden" id="messages-view" aria-label="Mesaje">
+          <div class="messages-toolbar">
+            <div class="messages-mode-switch" role="group" aria-label="Modul de mesagerie">
+              <button type="button" class="is-selected" data-chat-mode="matrix">Matrix · E2EE</button>
+              <button type="button" data-chat-mode="wall">The Wall</button>
+            </div>
+            <p class="messages-security-note" id="messages-security-note"></p>
+            <p class="form-error hidden" id="messages-load-error" role="alert"></p>
+          </div>
+          <div class="messages-layout">
+            <aside class="messages-contacts">
+              <h2><span data-chat-copy="conversations">Conversații</span></h2>
+              <div id="messages-contact-list" aria-live="polite"></div>
+            </aside>
+            <section class="messages-panel">
+              <div id="messages-placeholder" class="messages-placeholder">Alege o persoană pentru a începe o conversație.</div>
+              <div id="matrix-login-panel" class="matrix-login-panel hidden">
+                <h2><span data-chat-copy="connectMatrix">Conectează Matrix</span></h2>
+                <p><span data-chat-copy="matrixCopy">Folosește contul tău separat de pe matrix.org. The Wall nu salvează parola; aceasta este trimisă direct către Matrix.org.</span></p>
+                <form id="matrix-login-form" class="form-stack">
+                  <label class="form-field"><span data-chat-copy="matrixUser">ID Matrix</span><input name="matrixUserId" autocomplete="username" placeholder="@nume:matrix.org" required/></label>
+                  <label class="form-field"><span data-chat-copy="matrixPassword">Parolă Matrix</span><input name="matrixPassword" type="password" autocomplete="current-password" required/></label>
+                  <span class="form-error hidden" id="matrix-login-error" role="alert"></span>
+                  <button class="button button-dark" type="submit"><span data-chat-copy="connect">Conectează-te la Matrix</span></button>
+                </form>
+                <p class="field-hint"><span data-chat-copy="createAccount">Creează-ți mai întâi contul Matrix pe matrix.org.</span></p>
+              </div>
+              <div id="matrix-connected-panel" class="matrix-connected-panel hidden">
+                <span id="matrix-connected-id"></span>
+                <button class="text-button" type="button" id="matrix-disconnect"><span data-chat-copy="disconnect">Deconectează Matrix</span></button>
+              </div>
+              <div id="messages-conversation" class="messages-conversation hidden">
+                <header class="messages-conversation-header" id="messages-conversation-header"></header>
+                <div class="messages-list" id="messages-list" aria-live="polite"></div>
+                <form id="message-compose-form" class="message-compose-form">
+                  <textarea name="body" maxlength="4000" rows="1" placeholder="Scrie un mesaj..." aria-label="Scrie un mesaj" data-chat-copy="writeMessage" required></textarea>
+                  <p class="field-hint hidden" id="message-policy-note" data-chat-copy="followToReply">Urmărește această persoană pentru a-i putea trimite mesaje noi.</p>
+                  <span class="form-error hidden" id="message-form-error" role="alert"></span>
+                  <button class="button button-dark button-small" type="submit"><span data-chat-copy="send">Trimite</span></button>
+                </form>
+              </div>
+            </section>
+          </div>
+        </section>
         <button class="button button-dark desktop-compose-bottom" id="desktop-compose"><svg class="icon"><use href="icons.svg#i-plus"/></svg><span data-i18n="writePost">Scrie o postare</span></button>
       </main>
 
@@ -130,6 +177,7 @@
       <button class="mobile-nav-item is-active" data-view="home"><svg class="icon"><use href="icons.svg#i-grid"/></svg><span data-i18n="navHome">Acasă</span></button>
       <button class="mobile-nav-item" data-view="explore"><svg class="icon"><use href="icons.svg#i-compass"/></svg><span data-i18n="navExplore">Explorează</span></button>
       <button class="mobile-nav-item" data-view="friends"><svg class="icon"><use href="icons.svg#i-users"/></svg><span data-i18n="navFriends">Prieteni</span></button>
+      <button class="mobile-nav-item" data-view="messages"><svg class="icon"><use href="icons.svg#i-message"/></svg><span data-i18n="messagesTitle">Mesaje</span></button>
       <button class="mobile-create" id="mobile-compose" aria-label="Create post"><svg class="icon"><use href="icons.svg#i-plus"/></svg></button>
       <button class="mobile-nav-item notification-nav" data-view="notifications"><svg class="icon"><use href="icons.svg#i-bell"/></svg><span data-i18n="navNotifications">Noutăți</span><span class="nav-badge hidden" id="mobile-notification-badge"></span></button>
       <button class="mobile-nav-item" id="mobile-profile"><span class="avatar avatar-you">G</span><span data-i18n="profile">Profil</span></button>
