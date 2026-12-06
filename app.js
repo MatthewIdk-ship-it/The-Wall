@@ -106,7 +106,32 @@ const featureTranslations = {
     storyDeleted: "Povestea a fost ștearsă.",
     storyDeletedImageWarning: "Povestea a fost ștearsă, dar fotografia nu a putut fi eliminată.",
     friend: "Prieten",
-    becameFriend: "Acum sunteți prieteni."
+    becameFriend: "Acum sunteți prieteni.",
+    videosTitle: "Videoclipuri și Shorts",
+    allVideos: "Toate videoclipurile",
+    shorts: "Shorts (max. 60 sec.)",
+    noVideos: "Nu ai încă videoclipuri aici.",
+    noShorts: "Nu există Shorts aici încă.",
+    addVideo: "Adaugă un videoclip",
+    recordVideo: "Înregistrează cu camera",
+    videoAudience: "Cine poate vedea videoclipul?",
+    audiencePublic: "Public",
+    audienceFollowers: "Abonații tăi",
+    audiencePrivate: "Doar eu",
+    startRecording: "Începe înregistrarea",
+    stopRecording: "Oprește",
+    closeCamera: "Închide camera",
+    videoOnly: "Alege un videoclip MP4, WebM sau MOV.",
+    videoTooLarge: "Videoclipurile trebuie să aibă cel mult 50 MB.",
+    videoTooLong: "Videoclipurile pot avea cel mult 10 minute.",
+    videoDurationError: "Nu am putut citi durata videoclipului.",
+    cameraUnavailable: "Camera nu este disponibilă în acest browser sau pe această pagină securizată.",
+    cameraAccessError: "Nu am putut accesa camera. Verifică permisiunea camerei și încearcă din nou.",
+    recordingUnsupported: "Înregistrarea video nu este acceptată de acest browser.",
+    cameraRecordingError: "Înregistrarea video nu a putut fi pornită.",
+    removeVideo: "Elimină videoclipul",
+    postDeletedMediaWarning: "Postarea a fost ștearsă, dar fișierul media nu a putut fi eliminat.",
+    videoMigrationRequired: "Aplică migrarea Supabase 20261206_videos_privacy.sql înainte de a publica videoclipuri."
   },
   en: {
     settingsTitle: "Your settings",
@@ -172,7 +197,32 @@ const featureTranslations = {
     storyDeleted: "Story deleted.",
     storyDeletedImageWarning: "Story deleted, but its photo couldn't be removed.",
     friend: "Friend",
-    becameFriend: "You are friends now."
+    becameFriend: "You are friends now.",
+    videosTitle: "Videos & Shorts",
+    allVideos: "All videos",
+    shorts: "Shorts (60 sec. max)",
+    noVideos: "No videos here yet.",
+    noShorts: "No Shorts here yet.",
+    addVideo: "Add video",
+    recordVideo: "Record with camera",
+    videoAudience: "Who can see this video?",
+    audiencePublic: "Public",
+    audienceFollowers: "Your followers",
+    audiencePrivate: "Only me",
+    startRecording: "Start recording",
+    stopRecording: "Stop",
+    closeCamera: "Close camera",
+    videoOnly: "Choose an MP4, WebM, or MOV video.",
+    videoTooLarge: "Videos must be 50 MB or smaller.",
+    videoTooLong: "Videos can be at most 10 minutes long.",
+    videoDurationError: "Could not read the video's duration.",
+    cameraUnavailable: "Camera access is unavailable in this browser or on this secure page.",
+    cameraAccessError: "Couldn't access the camera. Check camera permission and try again.",
+    recordingUnsupported: "Video recording isn't supported by this browser.",
+    cameraRecordingError: "Couldn't start video recording.",
+    removeVideo: "Remove video",
+    postDeletedMediaWarning: "Post deleted, but its media file couldn't be removed.",
+    videoMigrationRequired: "Apply the Supabase 20261206_videos_privacy.sql migration before publishing videos."
   }
 };
 
@@ -221,6 +271,10 @@ const authTranslations = {
 };
 
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,32}$/;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_VIDEO_DURATION_SECONDS = 10 * 60;
+const SHORTS_MAX_DURATION_SECONDS = 60;
+const VIDEO_MIME_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const STORAGE_KEY = "the-wall-demo-state-v1";
 const POSTS_STORAGE_KEY = `${STORAGE_KEY}-posts-v2`;
 const defaults = { theme: "system", language: "system", name: "Guest", handle: "", loggedIn: false };
@@ -245,7 +299,16 @@ let currentPostState = { liked: new Set(), saved: new Set() };
 let notificationCount = 0;
 let notificationChannelCleanup = null;
 let selectedImage = null;
+let selectedVideo = null;
+let selectedVideoDuration = null;
 let imagePreviewUrl = null;
+let videoPreviewUrl = null;
+let videoFilter = "all";
+let cameraStream = null;
+let cameraRecorder = null;
+let cameraChunks = [];
+let cameraRecordingTimer = null;
+let discardCameraRecording = false;
 let selectedStoryImage = null;
 let selectedStoryMode = "text";
 let mentionRequest = 0;
@@ -619,9 +682,23 @@ function renderPosts() {
   if (activeView === "saved") visible = visible.filter((post) => post.saved);
   if (activeView === "explore") visible = visible.filter((post) => post.remote || post.art || post.likes > 20);
   if (activeView === "following") visible = visible.filter((post) => post.authorId && followedIds.has(post.authorId));
+  if (activeView === "videos") {
+    visible = visible.filter((post) => post.mediaType === "video");
+    if (videoFilter === "shorts") visible = visible.filter((post) => post.videoDurationSeconds <= SHORTS_MAX_DURATION_SECONDS);
+  }
   if (query) visible = visible.filter((post) => `${post.name} ${post.handle} ${post.body}`.toLowerCase().includes(query));
   visible.sort((a, b) => posts.indexOf(a) - posts.indexOf(b));
-  document.getElementById("empty-state").classList.toggle("hidden", visible.length > 0 || activeView === "notifications");
+  const emptyState = document.getElementById("empty-state");
+  emptyState.classList.toggle("hidden", visible.length > 0 || activeView === "notifications");
+  if (activeView === "videos") {
+    emptyState.querySelector("h3").textContent = t(videoFilter === "shorts" ? "noShorts" : "noVideos");
+    emptyState.querySelector("p").textContent = "";
+    emptyState.querySelector("#clear-search").classList.add("hidden");
+  } else {
+    emptyState.querySelector("h3").textContent = t("nothingHere");
+    emptyState.querySelector("p").textContent = t("tryAnotherSearch");
+    emptyState.querySelector("#clear-search").classList.remove("hidden");
+  }
   document.getElementById("load-more").classList.toggle("hidden", visible.length === 0 || activeView === "notifications");
   list.innerHTML = visible.map(renderPost).join("");
 }
@@ -698,6 +775,9 @@ function renderPost(post) {
   const art = post.imageUrl
     ? `<img class="post-image" src="${escapeHtml(post.imageUrl)}" alt="${t("postImage")}" loading="lazy"/>`
     : post.art ? `<div class="post-art ${escapeHtml(post.art)}" role="img" aria-label="${escapeHtml(post.caption)}"><span class="art-caption">${escapeHtml(post.caption)}</span></div>` : "";
+  const video = post.mediaType === "video" && post.videoUrl
+    ? `<video class="post-video" src="${escapeHtml(post.videoUrl)}" controls playsinline preload="metadata"></video>`
+    : "";
   const commentItems = (post.commentsList || []).map((comment) => `<p class="inline-comment"><strong>${escapeHtml(comment.name || state.name)}:</strong> ${escapeHtml(comment.body || comment)}</p>`).join("");
   const canFollow = currentUser && post.authorId && post.authorId !== currentUser.id;
   const canDelete = currentUser && post.authorId === currentUser.id;
@@ -705,9 +785,11 @@ function renderPost(post) {
   const saved = currentPostState.saved.has(post.id) || post.saved;
   const isFollowing = followedIds.has(post.authorId);
   const relationship = isMutualFollow(post.authorId) ? "friend" : isFollowing ? "subscribed" : "subscribe";
+  const audience = canDelete && post.mediaType === "video" ? `<span class="post-visibility">${t(post.visibility === "followers" ? "audienceFollowers" : post.visibility === "private" ? "audiencePrivate" : "audiencePublic")}</span>` : "";
+  const mediaKind = post.mediaType === "video" ? `<span class="post-media-kind">${post.videoDurationSeconds <= SHORTS_MAX_DURATION_SECONDS ? t("shorts") : t("videosTitle")}</span>` : "";
   return `<article class="post-card" data-post-id="${escapeHtml(post.id)}">
-    <header class="post-head"><button class="post-profile-trigger" type="button" ${post.authorId ? `data-post-profile-id="${escapeHtml(post.authorId)}"` : "disabled"} aria-label="${escapeHtml(t("viewProfile").replace("{name}", post.name))}">${avatarMarkup(post.name, post.avatarClass || "friend-avatar", post.avatarUrl)}<span class="post-author"><strong>${escapeHtml(post.name)}</strong><small>${escapeHtml(post.handle)} · ${escapeHtml(post.time)}</small></span></button>${canFollow ? `<button class="follow-button ${isFollowing ? "is-following" : ""} ${relationship === "friend" ? "is-friend" : ""}" data-action="follow" aria-label="${t(relationship)}" aria-pressed="${isFollowing}">${icon(isFollowing ? "user-check" : "user-plus")}<span>${t(relationship)}</span></button>` : ""}${canDelete ? `<button class="post-delete-button" data-action="delete" type="button" aria-label="${t("deletePost")}" title="${t("deletePost")}">${icon("trash")}</button>` : ""}</header>
-    <div class="post-body"><p>${body}</p></div>${art}
+    <header class="post-head"><button class="post-profile-trigger" type="button" ${post.authorId ? `data-post-profile-id="${escapeHtml(post.authorId)}"` : "disabled"} aria-label="${escapeHtml(t("viewProfile").replace("{name}", post.name))}">${avatarMarkup(post.name, post.avatarClass || "friend-avatar", post.avatarUrl)}<span class="post-author"><strong>${escapeHtml(post.name)}</strong><small>${escapeHtml(post.handle)} · ${escapeHtml(post.time)}</small></span></button>${canFollow ? `<button class="follow-button ${isFollowing ? "is-following" : ""} ${relationship === "friend" ? "is-friend" : ""}" data-action="follow" aria-label="${t(relationship)}" aria-pressed="${isFollowing}">${icon(isFollowing ? "user-check" : "user-plus")}<span>${t(relationship)}</span></button>` : ""}${audience}${canDelete ? `<button class="post-delete-button" data-action="delete" type="button" aria-label="${t("deletePost")}" title="${t("deletePost")}">${icon("trash")}</button>` : ""}</header>
+    ${post.body ? `<div class="post-body"><p>${body}</p></div>` : ""}${art}${video}${mediaKind}
     <div class="post-actions"><button class="post-action ${liked ? "is-liked" : ""}" data-action="like" aria-label="${liked ? t("unlike") : t("like")}">${icon("heart")}<span>${post.likes}</span></button><button class="post-action" data-action="comment">${icon("message")}<span>${post.comments} ${t("comments")}</span></button><button class="post-action post-save-action ${saved ? "is-saved" : ""}" data-action="save" aria-label="${saved ? t("unsave") : t("savePost")}">${icon(saved ? "bookmark-fill" : "bookmark")}<span>${t("savePost")}</span></button><button class="post-action share-action" data-action="share">${icon("send")}<span>${t("share")}</span></button></div>
     <form class="post-comment" data-comment-form>${avatarMarkup(state.name, "avatar-you", currentProfile?.avatar_url)}<textarea name="comment" maxlength="500" rows="1" placeholder="${t("comment")}" aria-label="${t("comment")}"></textarea><button type="submit" aria-label="${t("commentButton")}">${icon("send")}</button></form>
     ${commentItems ? `<div class="comment-list">${commentItems}</div>` : ""}
@@ -726,7 +808,10 @@ function showPostAuthorProfile(authorId) {
     const image = post.imageUrl
       ? `<img class="profile-post-image" src="${escapeHtml(post.imageUrl)}" alt="${t("postImage")}" loading="lazy"/>`
       : "";
-    return `<article class="profile-post-item"><small>${escapeHtml(post.time)}</small>${post.body ? `<p>${formatRichText(post.body)}</p>` : ""}${image}</article>`;
+    const video = post.mediaType === "video" && post.videoUrl
+      ? `<video class="profile-post-video" src="${escapeHtml(post.videoUrl)}" controls playsinline preload="metadata"></video>`
+      : "";
+    return `<article class="profile-post-item"><small>${escapeHtml(post.time)}</small>${post.body ? `<p>${formatRichText(post.body)}</p>` : ""}${image}${video}</article>`;
   }).join("");
   const profile = {
     display_name: authorPost.name,
@@ -758,17 +843,25 @@ function updateViewTitle() {
   if (activeView === "following") title.textContent = t("followingTitle");
   if (activeView === "saved") title.textContent = t("savedTitle");
   if (activeView === "notifications") title.textContent = t("notificationsTitle");
+  if (activeView === "videos") title.textContent = t("videosTitle");
   document.getElementById("page-title").innerHTML = activeView === "home" ? t("goodMorning") : escapeHtml(title.textContent);
   const feedFilter = document.getElementById("feed-filter");
   feedFilter.classList.toggle("hidden", !["home", "following"].includes(activeView));
   feedFilter.querySelector("[data-i18n]").textContent = t(activeView === "following" ? "forYou" : "followingTitle");
   feedFilter.setAttribute("aria-label", t(activeView === "following" ? "forYou" : "followingTitle"));
+  document.getElementById("video-filters").classList.toggle("hidden", activeView !== "videos");
+  document.querySelectorAll("[data-video-filter]").forEach((button) => {
+    const selected = button.dataset.videoFilter === videoFilter;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
   document.querySelector(".composer-card").classList.toggle("hidden", ["friends", "notifications", "following"].includes(activeView));
   renderPosts();
 }
 
 function renderNav() {
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("is-active", button.dataset.view === activeView));
+  document.querySelector('[data-view="videos"]')?.setAttribute("aria-pressed", String(activeView === "videos"));
 }
 
 function showToast(message) {
@@ -867,6 +960,10 @@ function mapRemotePost(row) {
     time: formatPostTime(row.created_at),
     body: row.body || "",
     imageUrl: row.image_url,
+    videoUrl: row.video_url,
+    videoDurationSeconds: Number(row.video_duration_seconds) || 0,
+    mediaType: row.media_type || (row.image_url ? "image" : "text"),
+    visibility: row.visibility || "public",
     art: "",
     caption: "",
     likes: (row.post_likes || []).length,
@@ -1505,6 +1602,76 @@ function installComposer() {
   const form = document.getElementById("feed-composer-form");
   const editor = document.getElementById("composer-prompt");
   const imageInput = document.getElementById("image-input");
+  const videoInput = document.getElementById("video-input");
+  const uploadPreview = document.getElementById("upload-preview");
+  const visibilityField = document.getElementById("video-visibility-field");
+  const visibilitySelect = document.getElementById("video-visibility");
+  const cameraPanel = document.getElementById("camera-recorder");
+  const cameraPreview = document.getElementById("camera-preview");
+  const startRecordingButton = document.getElementById("start-recording");
+  const stopRecordingButton = document.getElementById("stop-recording");
+
+  const clearSelectedMedia = () => {
+    selectedImage = null;
+    selectedVideo = null;
+    selectedVideoDuration = null;
+    imageInput.value = "";
+    videoInput.value = "";
+    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    imagePreviewUrl = null;
+    videoPreviewUrl = null;
+    uploadPreview.classList.add("hidden");
+    uploadPreview.replaceChildren();
+    visibilityField.classList.add("hidden");
+    visibilitySelect.value = "public";
+  };
+
+  const probeVideoDuration = (file) => new Promise((resolve, reject) => {
+    const probe = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => {
+      const duration = probe.duration;
+      probe.removeAttribute("src");
+      probe.load();
+      URL.revokeObjectURL(url);
+      if (Number.isFinite(duration) && duration > 0) resolve(duration);
+      else reject(new Error(t("videoDurationError")));
+    };
+    probe.onerror = () => {
+      probe.removeAttribute("src");
+      probe.load();
+      URL.revokeObjectURL(url);
+      reject(new Error(t("videoDurationError")));
+    };
+    probe.src = url;
+  });
+
+  const selectVideoFile = async (file) => {
+    clearSelectedMedia();
+    const mimeType = file.type.split(";")[0].toLowerCase();
+    if (!VIDEO_MIME_TYPES.includes(mimeType)) {
+      videoInput.value = "";
+      throw new Error(t("videoOnly"));
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      videoInput.value = "";
+      throw new Error(t("videoTooLarge"));
+    }
+    const duration = await probeVideoDuration(file);
+    if (duration > MAX_VIDEO_DURATION_SECONDS) {
+      videoInput.value = "";
+      throw new Error(t("videoTooLong"));
+    }
+    selectedVideo = mimeType === file.type ? file : new File([file], file.name, { type: mimeType });
+    selectedVideoDuration = duration;
+    videoPreviewUrl = URL.createObjectURL(file);
+    uploadPreview.innerHTML = `<video src="${videoPreviewUrl}" controls playsinline preload="metadata"></video><button type="button" class="remove-upload" id="remove-upload" aria-label="${t("removeVideo")}">${icon("close")}</button>`;
+    uploadPreview.classList.remove("hidden");
+    visibilityField.classList.remove("hidden");
+  };
+
   imageInput.addEventListener("change", () => {
     const file = imageInput.files?.[0];
     if (!file) return;
@@ -1516,21 +1683,113 @@ function installComposer() {
       imageInput.value = "";
       return showToast(t("imageTooLarge"));
     }
+    clearSelectedMedia();
     selectedImage = file;
-    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
     imagePreviewUrl = URL.createObjectURL(file);
-    document.getElementById("upload-preview").innerHTML = `<img src="${imagePreviewUrl}" alt="${escapeHtml(file.name)}"/><button type="button" class="remove-upload" id="remove-upload" aria-label="${t("removeImage")}">${icon("close")}</button>`;
-    document.getElementById("upload-preview").classList.remove("hidden");
+    uploadPreview.innerHTML = `<img src="${imagePreviewUrl}" alt="${escapeHtml(file.name)}"/><button type="button" class="remove-upload" id="remove-upload" aria-label="${t("removeImage")}">${icon("close")}</button>`;
+    uploadPreview.classList.remove("hidden");
+  });
+  videoInput.addEventListener("change", async () => {
+    const file = videoInput.files?.[0];
+    if (!file) return;
+    try {
+      await selectVideoFile(file);
+    } catch (error) {
+      clearSelectedMedia();
+      showToast(error.message);
+    }
   });
   form.addEventListener("click", (event) => {
     if (!event.target.closest("#remove-upload")) return;
-    selectedImage = null;
-    imageInput.value = "";
-    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
-    imagePreviewUrl = null;
-    document.getElementById("upload-preview").classList.add("hidden");
-    document.getElementById("upload-preview").innerHTML = "";
+    clearSelectedMedia();
   });
+
+  const closeCamera = (discard = true) => {
+    discardCameraRecording = discard;
+    if (cameraRecordingTimer) window.clearTimeout(cameraRecordingTimer);
+    cameraRecordingTimer = null;
+    if (cameraRecorder?.state === "recording") cameraRecorder.stop();
+    cameraStream?.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+    cameraPreview.srcObject = null;
+    cameraPanel.classList.add("hidden");
+    startRecordingButton.classList.remove("hidden");
+    stopRecordingButton.classList.add("hidden");
+  };
+
+  document.getElementById("record-video").addEventListener("click", async () => {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      showToast(t("cameraUnavailable"));
+      return;
+    }
+    if (!window.MediaRecorder) {
+      showToast(t("recordingUnsupported"));
+      return;
+    }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      discardCameraRecording = true;
+      cameraPreview.srcObject = cameraStream;
+      cameraPanel.classList.remove("hidden");
+      cameraPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (error) {
+      console.error("Camera access was denied or unavailable.", error);
+      showToast(t("cameraAccessError"));
+    }
+  });
+  startRecordingButton.addEventListener("click", () => {
+    if (!cameraStream || !window.MediaRecorder) return;
+    try {
+      const mimeType = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      cameraChunks = [];
+      discardCameraRecording = false;
+      cameraRecorder = mimeType ? new MediaRecorder(cameraStream, { mimeType }) : new MediaRecorder(cameraStream);
+      cameraRecorder.ondataavailable = (event) => {
+        if (event.data.size) cameraChunks.push(event.data);
+      };
+      cameraRecorder.onerror = (event) => {
+        console.error("Camera recording failed.", event.error);
+        showToast(t("cameraRecordingError"));
+      };
+      cameraRecorder.onstop = async () => {
+        closeCamera(discardCameraRecording);
+        if (discardCameraRecording || !cameraChunks.length) return;
+        const mimeType = (cameraRecorder.mimeType || cameraChunks[0].type).split(";")[0].toLowerCase();
+        const extension = mimeType === "video/mp4" ? "mp4" : mimeType === "video/quicktime" ? "mov" : "webm";
+        const blob = new Blob(cameraChunks, { type: mimeType });
+        const file = new File([blob], `camera-recording.${extension}`, { type: mimeType });
+        try {
+          await selectVideoFile(file);
+        } catch (error) {
+          clearSelectedMedia();
+          showToast(error.message);
+        }
+      };
+      cameraRecorder.start(1000);
+      startRecordingButton.classList.add("hidden");
+      stopRecordingButton.classList.remove("hidden");
+      cameraRecordingTimer = window.setTimeout(() => {
+        if (cameraRecorder?.state === "recording") cameraRecorder.stop();
+      }, MAX_VIDEO_DURATION_SECONDS * 1000);
+    } catch (error) {
+      console.error("Camera recording could not be started.", error);
+      showToast(t("cameraRecordingError"));
+    }
+  });
+  stopRecordingButton.addEventListener("click", () => {
+    if (cameraRecorder?.state === "recording") cameraRecorder.stop();
+  });
+  document.getElementById("close-camera").addEventListener("click", () => closeCamera(true));
+
+  const filterVideoButtons = document.querySelectorAll("[data-video-filter]");
+  for (const button of filterVideoButtons) {
+    button.addEventListener("click", () => {
+      videoFilter = button.dataset.videoFilter;
+      updateViewTitle();
+    });
+  }
+
   editor.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -1544,7 +1803,7 @@ function installComposer() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const body = editorToMarkdown(editor).trim();
-    if (!body && !selectedImage) return showToast(t("emptyPost"));
+    if (!body && !selectedImage && !selectedVideo) return showToast(t("emptyPost"));
     if (!window.wallBackend?.configured) return showToast(t("authConfigMissing"));
     if (!currentUser) {
       showLogin();
@@ -1553,15 +1812,17 @@ function installComposer() {
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      await window.wallBackend.publishPost({ body, image: selectedImage });
+      await window.wallBackend.publishPost({
+        body,
+        image: selectedImage,
+        video: selectedVideo,
+        videoDurationSeconds: selectedVideoDuration,
+        visibility: selectedVideo ? visibilitySelect.value : "public"
+      });
       form.reset();
       editor.replaceChildren();
       document.getElementById("mention-suggestions")?.remove();
-      selectedImage = null;
-      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
-      imagePreviewUrl = null;
-      document.getElementById("upload-preview").classList.add("hidden");
-      document.getElementById("upload-preview").innerHTML = "";
+      clearSelectedMedia();
       await refreshBackendData();
       showToast(t("posted"));
     } catch (error) {
@@ -1927,9 +2188,9 @@ document.addEventListener("click", async (event) => {
       if (!window.confirm(t("deletePostConfirm"))) return;
       actionButton.disabled = true;
       try {
-        let imageCleanupFailed = false;
+        let mediaCleanupFailed = false;
         if (post.remote) {
-          ({ imageCleanupFailed } = await window.wallBackend.deletePost(post.id));
+          ({ mediaCleanupFailed } = await window.wallBackend.deletePost(post.id));
         } else {
           posts = posts.filter((entry) => entry.id !== post.id);
           savePosts();
@@ -1937,7 +2198,7 @@ document.addEventListener("click", async (event) => {
         posts = posts.filter((entry) => entry.id !== post.id);
         renderPosts();
         void refreshBackendData();
-        showToast(t(imageCleanupFailed ? "postDeletedImageWarning" : "postDeleted"));
+        showToast(t(mediaCleanupFailed ? "postDeletedMediaWarning" : "postDeleted"));
       } catch (error) {
         showDataError(error);
       }

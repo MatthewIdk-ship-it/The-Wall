@@ -15,11 +15,11 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=20261101-24" />
+    <link rel="stylesheet" href="styles.css?v=20261206-01" />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js" defer></script>
     <script src="backend.js" defer></script>
-    <script src="app.js?v=20261101-21" defer></script>
+    <script src="app.js?v=20261206-01" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -58,7 +58,7 @@
         </header>
 
         <section class="stories-section">
-          <div class="section-title"><div><span class="eyebrow" data-i18n="littleMoments">MOMENTE MICI</span><h2 data-i18n="stories">Poveștile tale</h2></div><div class="stories-actions"><button class="stories-filter" id="stories-friends-filter" type="button" aria-pressed="false"><svg class="icon"><use href="icons.svg#i-users"/></svg><span data-i18n="storiesFromFriends">Prieteni</span></button><button class="text-button" id="see-all-stories"><span data-i18n="seeAll">Vezi toate</span><svg class="icon"><use href="icons.svg#i-arrow"/></svg></button></div></div>
+          <div class="section-title"><div><span class="eyebrow" data-i18n="littleMoments">MOMENTE MICI</span><h2 data-i18n="stories">Poveștile tale</h2></div><div class="stories-actions"><button class="stories-filter" id="stories-friends-filter" type="button" aria-pressed="false"><svg class="icon"><use href="icons.svg#i-users"/></svg><span data-i18n="storiesFromFriends">Prieteni</span></button><button class="stories-filter" data-view="videos" type="button"><svg class="icon"><use href="icons.svg#i-video"/></svg><span data-i18n="videosTitle">Videos &amp; Shorts</span></button><button class="text-button" id="see-all-stories"><span data-i18n="seeAll">Vezi toate</span><svg class="icon"><use href="icons.svg#i-arrow"/></svg></button></div></div>
           <div class="stories" id="stories-list"></div>
         </section>
 
@@ -78,14 +78,23 @@
                 <div class="composer-tools">
                   <label class="composer-tool" for="image-input"><svg class="icon"><use href="icons.svg#i-image"/></svg><span data-i18n="addPhoto">Adaugă o fotografie</span></label>
                   <input id="image-input" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif" />
+                  <label class="composer-tool" for="video-input"><svg class="icon"><use href="icons.svg#i-video"/></svg><span data-i18n="addVideo">Add video</span></label>
+                  <input id="video-input" class="visually-hidden" type="file" accept="video/mp4,video/webm,video/quicktime" />
+                  <button class="composer-tool camera-record-button" id="record-video" type="button"><svg class="icon"><use href="icons.svg#i-camera"/></svg><span data-i18n="recordVideo">Record video</span></button>
                   <span class="composer-hint"><span data-i18n="mentionHint">Folosește @ pentru a menționa.</span></span>
                 </div>
                       <button class="button button-dark button-small" id="composer-submit" type="submit"><span data-i18n="post">Postează</span><svg class="icon"><use href="icons.svg#i-arrow"/></svg></button>
+              </div>
+              <label class="video-visibility-field hidden" id="video-visibility-field"><span data-i18n="videoAudience">Video audience</span><select id="video-visibility"><option value="public" data-i18n="audiencePublic">Public</option><option value="followers" data-i18n="audienceFollowers">Followers</option><option value="private" data-i18n="audiencePrivate">Only me</option></select></label>
+              <div class="camera-recorder hidden" id="camera-recorder">
+                <video id="camera-preview" autoplay muted playsinline></video>
+                <div class="camera-recorder-actions"><button class="button button-dark button-small" id="start-recording" type="button" data-i18n="startRecording">Start recording</button><button class="button button-dark button-small hidden" id="stop-recording" type="button" data-i18n="stopRecording">Stop</button><button class="text-button" id="close-camera" type="button" data-i18n="closeCamera">Close camera</button></div>
               </div>
             </form>
           </article>
 
           <div class="post-list" id="post-list" aria-live="polite"></div>
+          <div class="video-filters hidden" id="video-filters" role="group" aria-label="Video filters"><button type="button" data-video-filter="all" aria-pressed="true" data-i18n="allVideos">All videos</button><button type="button" data-video-filter="shorts" aria-pressed="false" data-i18n="shorts">Shorts</button></div>
           <div class="empty-state hidden" id="empty-state"><span class="empty-icon"><svg class="icon"><use href="icons.svg#i-search"/></svg></span><h3 data-i18n="nothingHere">N-am găsit nimic aici.</h3><p data-i18n="tryAnotherSearch">Încearcă un alt cuvânt sau explorează postările noi.</p><button class="button button-dark button-small" id="clear-search" data-i18n="clearSearch">Șterge căutarea</button></div>
           <button class="load-more" id="load-more" data-i18n="youreAllCaughtUp">Ai ajuns la zi</button>
         </section>

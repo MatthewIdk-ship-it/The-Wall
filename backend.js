@@ -18,6 +18,33 @@
     if (!/^[a-z0-9._-]{3,32}$/.test(normalized)) throw new Error("Invalid username");
     return normalized;
   };
+  const removeOwnedVideo = async (api, userId, path) => {
+    if (!path) return false;
+    const [ownerId, fileName, ...extraPath] = path.split("/");
+    if (ownerId !== userId || !fileName || !/^[a-zA-Z0-9._-]+$/.test(fileName) || fileName.includes("..") || extraPath.length) {
+      console.warn("The post was deleted, but its video path was not a recognized owned storage object.");
+      return true;
+    }
+    try {
+      const { error } = await api.storage.from("post-videos").remove([path]);
+      if (!error) return false;
+      console.error("The post was deleted, but its video could not be removed.", error);
+    } catch (error) {
+      console.error("The post was deleted, but its video could not be removed.", error);
+    }
+    return true;
+  };
+  const getOwnedImagePath = (imageUrl, userId) => {
+    const parsedUrl = new URL(imageUrl);
+    const prefix = "/storage/v1/object/public/post-images/";
+    if (parsedUrl.origin !== new URL(config.supabaseUrl).origin || !parsedUrl.pathname.startsWith(prefix)) return null;
+    const encodedPath = parsedUrl.pathname.slice(prefix.length);
+    const [ownerId, encodedFileName, ...extraPath] = encodedPath.split("/");
+    if (ownerId !== userId || !encodedFileName || extraPath.length) return null;
+    const fileName = decodeURIComponent(encodedFileName);
+    if (!/^[a-zA-Z0-9._-]+$/.test(fileName) || fileName.includes("..")) return null;
+    return `${ownerId}/${fileName}`;
+  };
 
   window.wallBackend = {
     configured,
@@ -112,7 +139,7 @@
     },
     async getPosts({ followingOnly = false } = {}) {
       const api = requireClient();
-      let query = api.from("posts").select("id, author_id, body, image_url, created_at, profiles:profiles!posts_author_id_fkey(id, display_name, handle, avatar_url, banner_url), comments(id, body, created_at, profiles:profiles!comments_author_id_fkey(id, display_name, handle)), post_likes(user_id)").order("created_at", { ascending: false }).limit(50);
+      let query = api.from("posts").select("id, author_id, body, image_url, video_path, video_duration_seconds, media_type, visibility, created_at, profiles:profiles!posts_author_id_fkey(id, display_name, handle, avatar_url, banner_url), comments(id, body, created_at, profiles:profiles!comments_author_id_fkey(id, display_name, handle)), post_likes(user_id)").order("created_at", { ascending: false }).limit(50);
       if (followingOnly) {
         const { data: authData, error: authError } = await api.auth.getUser();
         if (authError) throw authError;
@@ -125,7 +152,12 @@
       }
       const { data, error } = await query;
       if (error) throw error;
-      return data;
+      return Promise.all(data.map(async (post) => {
+        if (!post.video_path) return post;
+        const { data: signedUrl, error: signedUrlError } = await api.storage.from("post-videos").createSignedUrl(post.video_path, 86400);
+        if (signedUrlError) throw signedUrlError;
+        return { ...post, video_url: signedUrl.signedUrl };
+      }));
     },
     async getStories() {
       const { data, error } = await requireClient().from("stories")
@@ -206,23 +238,48 @@
       }
       return data;
     },
-    async publishPost({ body, image }) {
+    async publishPost({ body, image, video, videoDurationSeconds, visibility = "public" }) {
       const api = requireClient();
       const { data: authData, error: authError } = await api.auth.getUser();
       if (authError) throw authError;
       if (!authData.user) throw new Error("Trebuie să te conectezi înainte să publici.");
+      if (image && video) throw new Error("A post can include a photo or a video, but not both.");
+      const videoMimeType = video?.type.split(";")[0].toLowerCase();
+      if (video && !["video/mp4", "video/webm", "video/quicktime"].includes(videoMimeType)) throw new Error("Choose an MP4, WebM, or MOV video.");
+      if (video && video.size > 50 * 1024 * 1024) throw new Error("Videos must be 50 MB or smaller.");
+      if (video && (!Number.isFinite(videoDurationSeconds) || videoDurationSeconds <= 0 || videoDurationSeconds > 600)) throw new Error("Videos must be 10 minutes or shorter.");
+      if (video && !["public", "followers", "private"].includes(visibility)) throw new Error("Choose a valid video audience.");
       let imageUrl = null;
-      let uploadedPath = null;
+      let uploadedImagePath = null;
+      let uploadedVideoPath = null;
       if (image) {
         const extension = image.name.split(".").pop().toLowerCase();
-        uploadedPath = `${authData.user.id}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await api.storage.from("post-images").upload(uploadedPath, image, { contentType: image.type, upsert: false });
+        uploadedImagePath = `${authData.user.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await api.storage.from("post-images").upload(uploadedImagePath, image, { contentType: image.type, upsert: false });
         if (uploadError) throw uploadError;
-        imageUrl = api.storage.from("post-images").getPublicUrl(uploadedPath).data.publicUrl;
+        imageUrl = api.storage.from("post-images").getPublicUrl(uploadedImagePath).data.publicUrl;
       }
-      const { data, error } = await api.from("posts").insert({ author_id: authData.user.id, body, image_url: imageUrl }).select().single();
+      if (video) {
+        const extension = videoMimeType === "video/quicktime" ? "mov" : videoMimeType === "video/mp4" ? "mp4" : "webm";
+        uploadedVideoPath = `${authData.user.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await api.storage.from("post-videos").upload(uploadedVideoPath, video, { contentType: videoMimeType, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const { data, error } = await api.from("posts").insert({
+        author_id: authData.user.id,
+        body,
+        image_url: imageUrl,
+        media_type: video ? "video" : image ? "image" : "text",
+        video_path: uploadedVideoPath,
+        video_duration_seconds: video ? videoDurationSeconds : null,
+        visibility: video ? visibility : "public"
+      }).select().single();
       if (error) {
-        if (uploadedPath) await api.storage.from("post-images").remove([uploadedPath]);
+        if (uploadedImagePath) {
+          const { error: cleanupError } = await api.storage.from("post-images").remove([uploadedImagePath]);
+          if (cleanupError) console.error("Unable to clean up the uploaded post image.", cleanupError);
+        }
+        if (uploadedVideoPath) await removeOwnedVideo(api, authData.user.id, uploadedVideoPath);
         throw error;
       }
       return data;
@@ -236,33 +293,32 @@
         .delete()
         .eq("id", postId)
         .eq("author_id", authData.user.id)
-        .select("image_url")
+        .select("image_url, video_path")
         .maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Postarea nu există sau nu îți aparține.");
 
-      let imageCleanupFailed = false;
+      let mediaCleanupFailed = false;
       if (data.image_url) {
-        const imageUrl = new URL(data.image_url);
-        const prefix = "/storage/v1/object/public/post-images/";
-        const encodedPath = imageUrl.pathname.startsWith(prefix) ? imageUrl.pathname.slice(prefix.length) : "";
-        const [ownerId, encodedFileName, ...extraPath] = encodedPath.split("/");
-        if (imageUrl.origin !== new URL(config.supabaseUrl).origin
-          || ownerId !== authData.user.id
-          || !encodedFileName
-          || extraPath.length) {
-          imageCleanupFailed = true;
-          console.warn("The post was deleted, but its image URL was not a recognized owned storage object.");
-        } else {
-          const storagePath = `${ownerId}/${decodeURIComponent(encodedFileName)}`;
+        try {
+          const storagePath = getOwnedImagePath(data.image_url, authData.user.id);
+          if (!storagePath) {
+            mediaCleanupFailed = true;
+            console.warn("The post was deleted, but its image URL was not a recognized owned storage object.");
+          } else {
           const { error: cleanupError } = await api.storage.from("post-images").remove([storagePath]);
           if (cleanupError) {
-            imageCleanupFailed = true;
+            mediaCleanupFailed = true;
             console.error("The post was deleted, but its image could not be removed.", cleanupError);
           }
+          }
+        } catch (cleanupError) {
+          mediaCleanupFailed = true;
+          console.error("The post was deleted, but its image could not be removed.", cleanupError);
         }
       }
-      return { imageCleanupFailed };
+      if (await removeOwnedVideo(api, authData.user.id, data.video_path)) mediaCleanupFailed = true;
+      return { mediaCleanupFailed };
     },
     async toggleLike(postId, liked) {
       const api = requireClient();
