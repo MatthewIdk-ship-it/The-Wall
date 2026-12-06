@@ -104,15 +104,18 @@
         <section class="messages-view hidden" id="messages-view" aria-label="Mesaje">
           <div class="messages-toolbar">
             <div class="messages-mode-switch" role="group" aria-label="Modul de mesagerie">
-              <button type="button" class="is-selected" data-chat-mode="matrix">Matrix · E2EE</button>
-              <button type="button" data-chat-mode="wall">The Wall</button>
+              <button type="button" class="is-selected" data-chat-mode="wall">The Wall</button>
+              <button type="button" data-chat-mode="matrix">Matrix · E2EE</button>
             </div>
             <p class="messages-security-note" id="messages-security-note"></p>
             <p class="form-error hidden" id="messages-load-error" role="alert"></p>
           </div>
           <div class="messages-layout">
             <aside class="messages-contacts">
-              <h2><span data-chat-copy="conversations">Conversații</span></h2>
+              <div class="messages-contact-heading">
+                <h2><span data-chat-copy="conversations">Conversații</span></h2>
+                <button class="text-button" type="button" id="messages-new-group" data-chat-copy="newGroup">Grup nou</button>
+              </div>
               <div id="messages-contact-list" aria-live="polite"></div>
             </aside>
             <section class="messages-panel">
@@ -134,9 +137,24 @@
               </div>
               <div id="messages-conversation" class="messages-conversation hidden">
                 <header class="messages-conversation-header" id="messages-conversation-header"></header>
+                <div class="messages-call-panel hidden" id="messages-call-panel" aria-live="polite">
+                  <span id="messages-call-status"></span>
+                  <div class="messages-call-actions">
+                    <button class="button button-dark button-small hidden" type="button" id="messages-call-answer" data-chat-copy="answerCall">Răspunde</button>
+                    <button class="text-button" type="button" id="messages-call-end" data-chat-copy="endCall">Închide</button>
+                  </div>
+                </div>
+                <audio id="messages-remote-audio" autoplay></audio>
                 <div class="messages-list" id="messages-list" aria-live="polite"></div>
                 <form id="message-compose-form" class="message-compose-form">
-                  <textarea name="body" maxlength="4000" rows="1" placeholder="Scrie un mesaj..." aria-label="Scrie un mesaj" data-chat-copy="writeMessage" required></textarea>
+                  <textarea name="body" maxlength="4000" rows="1" placeholder="Scrie un mesaj..." aria-label="Scrie un mesaj" data-chat-copy="writeMessage"></textarea>
+                  <div class="message-compose-tools">
+                    <label class="text-button" for="message-video-input" data-chat-copy="attachVideo">Atașează videoclip</label>
+                    <input class="visually-hidden" id="message-video-input" type="file" accept="video/mp4,video/webm,video/quicktime"/>
+                    <button class="text-button" type="button" id="message-record-audio" data-chat-copy="recordVoice">Înregistrează mesaj vocal</button>
+                    <button class="text-button" type="button" id="messages-call-start" data-chat-copy="startCall">Apel audio</button>
+                    <span class="messages-recording-status hidden" id="messages-recording-status" aria-live="polite"></span>
+                  </div>
                   <p class="field-hint hidden" id="message-policy-note" data-chat-copy="followToReply">Urmărește această persoană pentru a-i putea trimite mesaje noi.</p>
                   <span class="form-error hidden" id="message-form-error" role="alert"></span>
                   <button class="button button-dark button-small" type="submit"><span data-chat-copy="send">Trimite</span></button>

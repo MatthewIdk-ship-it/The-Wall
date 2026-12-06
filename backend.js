@@ -45,6 +45,64 @@
     if (!/^[a-zA-Z0-9._-]+$/.test(fileName) || fileName.includes("..")) return null;
     return `${ownerId}/${fileName}`;
   };
+  const messageMediaTypes = new Set([
+    "video/mp4", "video/webm", "video/quicktime",
+    "audio/webm", "audio/ogg", "audio/wav", "audio/mpeg", "audio/mp4", "audio/aac"
+  ]);
+  const signMessageMedia = async (api, messages) => Promise.all(messages.map(async (message) => {
+    if (!message.media_path) return message;
+    const { data, error } = await api.storage.from("message-media").createSignedUrl(message.media_path, 3600);
+    if (error) throw error;
+    return { ...message, media_url: data.signedUrl };
+  }));
+  const sendStoredMessageMedia = async (api, { table, key, conversationId, senderId, body, file, scope }) => {
+    const message = String(body || "").trim();
+    if (!message && !file) throw new Error("Write a message or attach a video or voice recording.");
+    if (message.length > 4000) throw new Error("Messages must be 4000 characters or fewer.");
+    if (!file) {
+      const { error } = await api.from(table).insert({
+        [key]: conversationId,
+        sender_id: senderId,
+        body: message
+      });
+      if (error) throw error;
+      return;
+    }
+
+    const mimeType = String(file.type || "").split(";")[0].toLowerCase();
+    const mediaType = mimeType.startsWith("video/") ? "video" : mimeType.startsWith("audio/") ? "audio" : null;
+    if (!mediaType || !messageMediaTypes.has(mimeType)) throw new Error("Choose an MP4, WebM, or MOV video, or a supported audio file.");
+    if (file.size <= 0 || file.size > 50 * 1024 * 1024) throw new Error("Media files must be 50 MB or smaller.");
+
+    const mediaPath = `${scope}/${conversationId}/${senderId}/${window.crypto.randomUUID()}`;
+    const { error: uploadError } = await api.storage.from("message-media").upload(mediaPath, file, {
+      contentType: mimeType,
+      upsert: false
+    });
+    if (uploadError) throw uploadError;
+
+    try {
+      const { error } = await api.from(table).insert({
+        [key]: conversationId,
+        sender_id: senderId,
+        body: message,
+        media_path: mediaPath,
+        media_type: mediaType,
+        file_name: String(file.name || `${mediaType}.${mimeType.split("/")[1]}`).slice(0, 255),
+        mime_type: mimeType,
+        media_size: file.size
+      });
+      if (error) throw error;
+    } catch (error) {
+      try {
+        const { error: cleanupError } = await api.storage.from("message-media").remove([mediaPath]);
+        if (cleanupError) console.error("Could not remove chat media after its message failed to save.", cleanupError);
+      } catch (cleanupError) {
+        console.error("Could not remove chat media after its message failed to save.", cleanupError);
+      }
+      throw error;
+    }
+  };
 
   window.wallBackend = {
     configured,
@@ -492,13 +550,14 @@
       return data;
     },
     async getDirectMessages(conversationId) {
-      const { data, error } = await requireClient().from("direct_messages")
-        .select("id, conversation_id, sender_id, body, created_at")
+      const api = requireClient();
+      const { data, error } = await api.from("direct_messages")
+        .select("id, conversation_id, sender_id, body, media_path, media_type, file_name, mime_type, media_size, created_at")
         .eq("conversation_id", conversationId)
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      return data.reverse();
+      return signMessageMedia(api, data.reverse());
     },
     async sendDirectMessage(conversationId, body) {
       const api = requireClient();
@@ -514,6 +573,90 @@
       });
       if (error) throw error;
     },
+    async sendDirectMedia(conversationId, body, file) {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sign in to send messages.");
+      await sendStoredMessageMedia(api, {
+        table: "direct_messages",
+        key: "conversation_id",
+        conversationId,
+        senderId: authData.user.id,
+        body,
+        file,
+        scope: "direct"
+      });
+    },
+    async getGroupConversations() {
+      const api = requireClient();
+      const { data: groups, error: groupsError } = await api.from("group_conversations")
+        .select("id, name, created_by, created_at")
+        .order("created_at", { ascending: false });
+      if (groupsError) throw groupsError;
+      if (!groups.length) return [];
+      const { data: memberships, error: membersError } = await api.from("group_conversation_members")
+        .select("group_id, user_id")
+        .in("group_id", groups.map((group) => group.id));
+      if (membersError) throw membersError;
+      const userIds = [...new Set(memberships.map((member) => member.user_id))];
+      const { data: profiles, error: profilesError } = await api.from("profiles")
+        .select("id, display_name, handle, avatar_url")
+        .in("id", userIds);
+      if (profilesError) throw profilesError;
+      const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+      return groups.map((group) => ({
+        ...group,
+        members: memberships.filter((member) => member.group_id === group.id)
+          .map((member) => ({ ...profileById.get(member.user_id), id: member.user_id }))
+      }));
+    },
+    async createGroupConversation(name, memberIds) {
+      const { data, error } = await requireClient().rpc("create_group_conversation", {
+        p_name: name,
+        p_member_ids: memberIds
+      });
+      if (error) throw error;
+      return data;
+    },
+    async getGroupMessages(groupId) {
+      const api = requireClient();
+      const { data, error } = await api.from("group_messages")
+        .select("id, group_id, sender_id, body, media_path, media_type, file_name, mime_type, media_size, created_at")
+        .eq("group_id", groupId)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return signMessageMedia(api, data.reverse());
+    },
+    async sendGroupMessage(groupId, body) {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sign in to send messages.");
+      await sendStoredMessageMedia(api, {
+        table: "group_messages",
+        key: "group_id",
+        conversationId: groupId,
+        senderId: authData.user.id,
+        body
+      });
+    },
+    async sendGroupMedia(groupId, body, file) {
+      const api = requireClient();
+      const { data: authData, error: authError } = await api.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sign in to send messages.");
+      await sendStoredMessageMedia(api, {
+        table: "group_messages",
+        key: "group_id",
+        conversationId: groupId,
+        senderId: authData.user.id,
+        body,
+        file,
+        scope: "group"
+      });
+    },
     async setDirectConversationMatrixRoom(conversationId, roomId) {
       const { error } = await requireClient().rpc("set_direct_conversation_matrix_room", {
         conversation_id: conversationId,
@@ -527,6 +670,45 @@
         event: "INSERT", schema: "public", table: "direct_messages", filter: `conversation_id=eq.${conversationId}`
       }, callback).subscribe();
       return () => api.removeChannel(channel);
+    },
+    subscribeGroupMessages(groupId, callback) {
+      const api = requireClient();
+      const channel = api.channel(`group-messages:${groupId}`).on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "group_messages", filter: `group_id=eq.${groupId}`
+      }, callback).subscribe();
+      return () => api.removeChannel(channel);
+    },
+    subscribeGroupMembership(userId, callback) {
+      const api = requireClient();
+      const channel = api.channel(`group-membership:${userId}`).on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "group_conversation_members", filter: `user_id=eq.${userId}`
+      }, callback).subscribe();
+      return () => api.removeChannel(channel);
+    },
+    subscribeCallSignals(userId, callback) {
+      const api = requireClient();
+      const channel = api.channel(`call-signals:${userId}`).on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "call_signals", filter: `recipient_id=eq.${userId}`
+      }, callback).subscribe();
+      return () => api.removeChannel(channel);
+    },
+    async sendCallSignal({ conversationId, recipientId, callId, type, payload = {} }) {
+      const { data: authData, error: authError } = await requireClient().auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sign in to make a call.");
+      const { error } = await requireClient().from("call_signals").insert({
+        conversation_id: conversationId,
+        sender_id: authData.user.id,
+        recipient_id: recipientId,
+        call_id: callId,
+        signal_type: type,
+        payload
+      });
+      if (error) throw error;
+    },
+    async consumeCallSignal(signalId) {
+      const { error } = await requireClient().from("call_signals").delete().eq("id", signalId);
+      if (error) throw error;
     },
     subscribeDirectConversations(userId, callback) {
       const api = requireClient();

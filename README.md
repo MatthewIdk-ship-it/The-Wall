@@ -10,7 +10,7 @@ photos, videos, and conversations.
 - Public, followers-only, or private video posts
 - Videos & Shorts; Shorts are videos up to 60 seconds
 - Profiles, follows, comments, likes, and saved posts
-- One-to-one private text messages with Matrix E2EE or The Wall chat
+- Direct and group messaging with videos, voice messages, and one-to-one audio calls
 - Light and dark themes
 
 ## Accounts
@@ -24,10 +24,20 @@ Sign in to The Wall to use account features such as:
 
 The Messages page has two modes:
 
-- **Matrix · E2EE** uses a separate Matrix.org account. Each user signs in to Matrix inside The Wall. The first encrypted setup displays a recovery key; save it somewhere separate and secure. The Wall does not store the Matrix password or recovery key.
-- **The Wall** stores message text in Supabase. Row Level Security limits access to conversation participants and only lets a user start or reply to a conversation with someone they follow. This mode is **not end-to-end encrypted**; authorized Supabase project administrators can access the stored messages.
+- **The Wall** is the default and does not require Matrix. It stores messages and media in Supabase. Row Level Security limits access to participants; new direct chats and groups can be started with people you follow. This mode is **not end-to-end encrypted**. Call signaling is also sent through Supabase and expires after five minutes.
+- **Matrix · E2EE** is optional and uses each person's separate Matrix.org account. Direct and group rooms, messages, and media use Matrix encryption. One-to-one calls use Matrix room signaling. The first encrypted setup displays a recovery key; save it separately and securely. The Wall does not store the Matrix password or recovery key.
 
-Matrix contacts are limited to followed The Wall accounts that have connected a Matrix ID in the app. Linked Matrix IDs are stored in Supabase and visible to followers and existing conversation partners. This contact restriction applies to The Wall's interface; Matrix accounts can still contact other Matrix users outside The Wall. Matrix room content is sent through Matrix, not stored as plaintext in Supabase.
+Both modes support video attachments and recorded voice messages. One-to-one audio calls use WebRTC; The Wall mode may not connect on networks that require a TURN relay. Calls are not recorded or stored by The Wall.
+
+The Wall mode's chat messages, video/audio attachments, and call signaling are not end-to-end encrypted. Authorized Supabase project administrators can access stored text, files, and signaling data. Choose Matrix if you need end-to-end-encrypted chat and media.
+
+Matrix contacts are limited to followed The Wall accounts that have connected a Matrix ID in the app. Linked Matrix IDs are stored in Supabase and visible to followers and existing conversation partners. Matrix groups can include 2 to 19 other followed accounts that have linked Matrix. This contact restriction applies to The Wall's interface; Matrix accounts can still contact other Matrix users outside The Wall. Matrix room content and encrypted media are sent through Matrix, not stored as plaintext in Supabase.
+
+### Supabase setup
+
+For an existing project, apply `supabase/migrations/20261206110000_chat_groups_media_calls.sql` after the private-messaging migration. Fresh installations should use `supabase/schema.sql`. The migration adds group conversations, private media storage policies, and short-lived call signaling. Do not apply the same migration twice.
+
+Chat video and audio files are limited to 50 MB. Group creation supports 2 to 19 other followed users.
 
 ### If You Already Have A Video
 
