@@ -267,6 +267,7 @@ body.theme-dark .brand-mark { background:#fff; }body.theme-dark .brand-mark span
 .messages-placeholder { display:grid; flex:1; min-height:250px; place-items:center; color:var(--muted); text-align:center; font-size:12px; }
 .matrix-login-panel { width:min(100%,390px); margin:auto; padding:22px 0; }
 .matrix-login-panel > p { color:var(--muted-strong); font-size:11px; line-height:1.6; }
+.matrix-login-panel > .matrix-account-hint { font:400 12px/1.6 var(--font-body); }
 .matrix-connected-panel { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:13px; border-bottom:1px solid var(--line); color:var(--muted-strong); font-size:10px; }
 .messages-conversation { display:flex; min-height:510px; flex:1; flex-direction:column; }
 .messages-conversation-header { padding:0 0 12px; border-bottom:1px solid var(--line); font-size:12px; font-weight:700; }
